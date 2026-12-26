@@ -1,7 +1,7 @@
 {
-  "name": "fadehost-telegram-starter-bot",
+  "name": "kia-media-downloader",
   "version": "1.0.0",
-  "description": "A Telegram bot starter: commands, an inline button, an echo, polling or webhook mode. Hosted by FadeHost.",
+  "description": "Kia Media YouTube Downloader Telegram Bot",
   "type": "module",
   "main": "index.js",
   "scripts": {
@@ -11,7 +11,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "grammy": "^1.30.0"
-  },
-  "license": "MIT"
+    "grammy": "^1.30.0",
+    "youtube-dl-exec": "^3.0.20"
+  }
 }
