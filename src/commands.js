@@ -1,24 +1,71 @@
-// Your bot's behaviour. Add commands here; grammY's docs (grammy.dev) cover
-// keyboards, sessions, files, inline queries and everything else.
+import { InlineKeyboard, InputFile } from "grammy"
+import youtubedl from "youtube-dl-exec"
+import ffmpegPath from "ffmpeg-static"
+import os from "node:os"
+import path from "node:path"
+import fs from "node:fs/promises"
 
-import { InlineKeyboard } from "grammy"
+const activeDownloads = new Set()
+const MAX_SIZE = 49 * 1024 * 1024
 
 export function registerCommands(bot) {
   bot.command("start", (ctx) =>
-    ctx.reply(`Hi ${ctx.from?.first_name ?? "there"}. I am alive and hosted on FadeHost. Send /help to see what I can do.`, {
-      reply_markup: new InlineKeyboard().text("Ping me", "ping"),
-    }),
+    ctx.reply("سلام 👋 به Kia Media Downloader خوش اومدی!\nلینک ویدئو رو بفرست.")
   )
 
   bot.command("help", (ctx) =>
-    ctx.reply(["Commands:", "/start  say hello", "/help   this list", "/ping   check I am awake", "/id     show chat and user ids", "", "Send me any text and I echo it back."].join("\n")),
+    ctx.reply("لینک ویدئو رو بفرست.\nحداکثر حجم فایل 49 مگابایته.")
   )
 
-  bot.command("ping", (ctx) => ctx.reply("pong"))
+  bot.command("ping", (ctx) => ctx.reply("ربات فعاله 🟢"))
 
-  bot.command("id", (ctx) => ctx.reply(`Chat id: ${ctx.chat.id}\nYour id: ${ctx.from?.id ?? "unknown"}`))
+  bot.on("message:text", async (ctx) => {
+    const url = ctx.message.text.match(/https?:\/\/[^\s]+/i)?.[0]
+    if (!url || url.startsWith("/")) return
 
-  bot.callbackQuery("ping", (ctx) => ctx.answerCallbackQuery({ text: "pong" }))
+    const chatId = String(ctx.chat.id)
 
-  bot.on("message:text", (ctx) => ctx.reply(ctx.message.text))
+    if (activeDownloads.has(chatId)) {
+      await ctx.reply("یک دانلود در حال انجامه؛ لطفاً صبر کن.")
+      return
+    }
+
+    activeDownloads.add(chatId)
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kia-"))
+
+    try {
+      await ctx.reply("لینک دریافت شد؛ در حال دانلود ویدئو…")
+
+      await youtubedl.exec(url, {
+        noPlaylist: true,
+        noWarnings: true,
+        noProgress: true,
+        maxFilesize: "48M",
+        format: "best[ext=mp4]/best",
+        output: path.join(dir, "%(title).70B-%(id)s.%(ext)s"),
+        ...(ffmpegPath ? { ffmpegLocation: ffmpegPath } : {}),
+      }, { timeout: 480000 })
+
+      const names = await fs.readdir(dir)
+      const file = names.find((n) => !n.endsWith(".part"))
+
+      if (!file) throw new Error("No downloaded file")
+
+      const filePath = path.join(dir, file)
+      const stat = await fs.stat(filePath)
+
+      if (stat.size > MAX_SIZE || stat.size === 0)
+        throw new Error("File too large")
+
+      await ctx.replyWithDocument(new InputFile(filePath), {
+        caption: "دانلود با Kia Media Downloader ✅",
+      })
+    } catch (error) {
+      console.error("Download error:", error)
+      await ctx.reply("دانلود ناموفق بود. گزارش سرور رو بررسی کن.")
+    } finally {
+      activeDownloads.delete(chatId)
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
 }
