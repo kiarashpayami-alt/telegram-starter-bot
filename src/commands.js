@@ -11,7 +11,11 @@ export function registerCommands(bot) {
   })
 
   bot.command("id", (ctx) => {
-    return ctx.reply(`شناسه عددی شما: ${ctx.from.id}`)
+    if (ctx.from?.id !== OWNER_ID) {
+      return ctx.reply("⛔ دسترسی غیرمجاز")
+    }
+
+    return ctx.reply(`شناسه مالک: ${ctx.from.id}`)
   })
 
   bot.on("message:text", async (ctx) => {
