@@ -12,7 +12,7 @@ const MAX_SIZE = 49 * 1024 * 1024
 
 export function registerCommands(bot) {
 
-  // بررسی دسترسی مالک
+  // فقط مالک اصلی اجازه استفاده دارد
   bot.use(async (ctx, next) => {
     if (ctx.from?.id !== OWNER_ID) {
       if (ctx.chat) {
@@ -28,7 +28,7 @@ export function registerCommands(bot) {
   )
 
   bot.command("help", (ctx) =>
-    ctx.reply("لینک ویدئو رو بفرست.\nحداکثر حجم فایل 49 مگابایته.")
+    ctx.reply("لینک ویدئوی عمومی یوتیوب را بفرست.\nحداکثر حجم فعلی 48 مگابایت است.")
   )
 
   bot.command("ping", (ctx) =>
@@ -37,7 +37,13 @@ export function registerCommands(bot) {
 
   bot.on("message:text", async (ctx) => {
     const url = ctx.message.text.match(/https?:\/\/[^\s]+/i)?.[0]
+
     if (!url || url.startsWith("/")) return
+
+    if (!/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(url)) {
+      await ctx.reply("لطفاً لینک معتبر یوتیوب بفرست.")
+      return
+    }
 
     const chatId = String(ctx.chat.id)
 
@@ -47,9 +53,14 @@ export function registerCommands(bot) {
     }
 
     activeDownloads.add(chatId)
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kia-"))
+
+    let dir
 
     try {
+      dir = await fs.mkdtemp(
+        path.join(os.tmpdir(), "kia-")
+      )
+
       await ctx.reply("لینک دریافت شد؛ در حال دانلود ویدئو…")
 
       await youtubedl.exec(url, {
@@ -58,31 +69,71 @@ export function registerCommands(bot) {
         noProgress: true,
         maxFilesize: "48M",
         format: "best[ext=mp4]/best",
-        output: path.join(dir, "%(title).70B-%(id)s.%(ext)s"),
-        ...(ffmpegPath ? { ffmpegLocation: ffmpegPath } : {}),
-      }, { timeout: 480000 })
+        extractorArgs: "youtube:player_client=tv,web_safari",
+        output: path.join(
+          dir,
+          "%(title).70B-%(id)s.%(ext)s"
+        ),
+        ...(ffmpegPath
+          ? { ffmpegLocation: ffmpegPath }
+          : {}),
+      }, {
+        timeout: 480000
+      })
 
       const names = await fs.readdir(dir)
-      const file = names.find((n) => !n.endsWith(".part"))
+      const files = names.filter(
+        (name) =>
+          !name.endsWith(".part") &&
+          !name.endsWith(".ytdl")
+      )
 
-      if (!file) throw new Error("No downloaded file")
+      if (files.length === 0) {
+        throw new Error("No downloaded file")
+      }
 
-      const filePath = path.join(dir, file)
+      const filePath = path.join(dir, files[0])
       const stat = await fs.stat(filePath)
 
-      if (stat.size > MAX_SIZE || stat.size === 0)
-        throw new Error("File too large")
+      if (!stat.isFile() || stat.size === 0) {
+        throw new Error("Invalid downloaded file")
+      }
 
-      await ctx.replyWithDocument(new InputFile(filePath), {
-        caption: "دانلود با Kia Media Downloader ✅",
-      })
+      if (stat.size > MAX_SIZE) {
+        throw new Error("File too large")
+      }
+
+      await ctx.replyWithDocument(
+        new InputFile(filePath),
+        {
+          caption: "دانلود با Kia Media Downloader ✅"
+        }
+      )
 
     } catch (error) {
       console.error("Download error:", error)
-      await ctx.reply("دانلود ناموفق بود. گزارش سرور رو بررسی کن.")
+
+      const message = String(error?.stderr || error?.message || "")
+
+      if (message.includes("Sign in to confirm")) {
+        await ctx.reply(
+          "یوتیوب درخواست سرور را مسدود کرده است. بدون کوکی، این ویدئو فعلاً قابل دریافت نیست."
+        )
+      } else {
+        await ctx.reply(
+          "دانلود ناموفق بود. گزارش سرور را بررسی کن."
+        )
+      }
+
     } finally {
       activeDownloads.delete(chatId)
-      await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+
+      if (dir) {
+        await fs.rm(dir, {
+          recursive: true,
+          force: true
+        }).catch(() => {})
+      }
     }
   })
 }
