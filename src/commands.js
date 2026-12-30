@@ -1,5 +1,5 @@
 
-import { InputFile } from "grammy"
+import { InlineKeyboard, InputFile } from "grammy"
 import youtubedl from "youtube-dl-exec"
 import ffmpegPath from "ffmpeg-static"
 import os from "node:os"
@@ -12,7 +12,6 @@ const MAX_SIZE = 49 * 1024 * 1024
 
 export function registerCommands(bot) {
 
-  // فقط مالک اصلی اجازه استفاده دارد
   bot.use(async (ctx, next) => {
     if (ctx.from?.id !== OWNER_ID) {
       if (ctx.chat) {
@@ -111,14 +110,20 @@ export function registerCommands(bot) {
       )
 
     } catch (error) {
-      console.error(
-        "Download error:",
-        error?.stderr || error?.message || error
-      )
+      console.error("Download error:", error)
 
-      await ctx.reply(
-        "دانلود ناموفق بود. گزارش سرور را بررسی کن."
-      ).catch(() => {})
+      const message = String(error?.stderr || error?.message || "")
+
+      if (message.includes("Sign in to confirm")) {
+        await ctx.reply(
+          "یوتیوب درخواست سرور را مسدود کرده است. بدون کوکی، این ویدئو فعلاً قابل دریافت نیست."
+        )
+      } else {
+        await ctx.reply(
+          "دانلود ناموفق بود. گزارش سرور را بررسی کن."
+        )
+      }
+
     } finally {
       activeDownloads.delete(chatId)
 
