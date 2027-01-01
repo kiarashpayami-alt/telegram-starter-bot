@@ -19,6 +19,7 @@ export function registerCommands(bot) {
       }
       return
     }
+
     await next()
   })
 
@@ -27,7 +28,9 @@ export function registerCommands(bot) {
   )
 
   bot.command("help", (ctx) =>
-    ctx.reply("لینک ویدئوی عمومی یوتیوب را بفرست.\nحداکثر حجم فعلی 48 مگابایت است.")
+    ctx.reply(
+      "لینک ویدئوی عمومی یوتیوب را بفرست.\nکیفیت هدف: حداکثر 720p\nحداکثر حجم: 49 مگابایت"
+    )
   )
 
   bot.command("ping", (ctx) =>
@@ -35,6 +38,7 @@ export function registerCommands(bot) {
   )
 
   bot.on("message:text", async (ctx) => {
+
     const url = ctx.message.text.match(/https?:\/\/[^\s]+/i)?.[0]
 
     if (!url || url.startsWith("/")) return
@@ -56,31 +60,44 @@ export function registerCommands(bot) {
     let dir
 
     try {
+
       dir = await fs.mkdtemp(
         path.join(os.tmpdir(), "kia-")
       )
 
-      await ctx.reply("لینک دریافت شد؛ در حال دانلود ویدئو…")
+      await ctx.reply("لینک دریافت شد؛ در حال دانلود ویدئو با کیفیت حداکثر 720p…")
 
       await youtubedl.exec(url, {
+
         noPlaylist: true,
         noWarnings: true,
         noProgress: true,
+
+        remoteComponents: "ejs:github",
+        jsRuntimes: "node",
+
         maxFilesize: "48M",
-        format: "best[ext=mp4]/best",
-        extractorArgs: "youtube:player_client=tv,web_safari",
+
+        format:
+          "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+
+        mergeOutputFormat: "mp4",
+
         output: path.join(
           dir,
           "%(title).70B-%(id)s.%(ext)s"
         ),
+
         ...(ffmpegPath
           ? { ffmpegLocation: ffmpegPath }
-          : {}),
+          : {})
+
       }, {
         timeout: 480000
       })
 
       const names = await fs.readdir(dir)
+
       const files = names.filter(
         (name) =>
           !name.endsWith(".part") &&
@@ -110,13 +127,26 @@ export function registerCommands(bot) {
       )
 
     } catch (error) {
+
       console.error("Download error:", error)
 
-      const message = String(error?.stderr || error?.message || "")
+      const message = String(
+        error?.stderr || error?.message || ""
+      )
 
-      if (message.includes("Sign in to confirm")) {
+      if (
+        message.includes("Sign in to confirm") ||
+        message.includes("PO Token") ||
+        message.includes("bot")
+      ) {
         await ctx.reply(
-          "یوتیوب درخواست سرور را مسدود کرده است. بدون کوکی، این ویدئو فعلاً قابل دریافت نیست."
+          "یوتیوب درخواست سرور را مسدود کرده است. تنظیمات تأیید درخواست یوتیوب هنوز کامل نیست."
+        )
+      } else if (
+        message.includes("File too large")
+      ) {
+        await ctx.reply(
+          "حجم فایل از محدودیت فعلی تلگرام بیشتر است."
         )
       } else {
         await ctx.reply(
@@ -125,6 +155,7 @@ export function registerCommands(bot) {
       }
 
     } finally {
+
       activeDownloads.delete(chatId)
 
       if (dir) {
