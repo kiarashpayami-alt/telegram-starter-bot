@@ -72,6 +72,7 @@ export function registerCommands(bot) {
         noPlaylist: true,
         noWarnings: true,
         noProgress: true,
+        verbose: true,
 
         remoteComponents: "ejs:github",
         jsRuntimes: "node",
