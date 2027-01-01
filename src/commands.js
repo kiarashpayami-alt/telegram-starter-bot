@@ -77,6 +77,8 @@ export function registerCommands(bot) {
         remoteComponents: "ejs:github",
         jsRuntimes: "node",
 
+        extractorArgs: "youtube:player_client=web,tv",
+
         maxFilesize: "48M",
 
         format:
